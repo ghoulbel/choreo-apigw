@@ -1,0 +1,391 @@
+name: forge
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${FORGE_POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+    volumes:
+    - forge-postgres:/var/lib/postgresql/data
+    - ./db/01-init-api-portal.sql:/docker-entrypoint-initdb.d/01-init-api-portal.sql:ro
+    - ./db/02-init-platform-api.sql:/docker-entrypoint-initdb.d/02-init-platform-api.sql:ro
+    - ./db/03-init-keycloak.sql:/docker-entrypoint-initdb.d/03-init-keycloak.sql:ro
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U postgres
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  keycloak-certgen:
+    image: alpine/openssl:latest
+    volumes:
+    - forge-keycloak-certs:/certs
+    - ./scripts/init-keycloak-certs.sh:/init.sh:ro
+    entrypoint:
+    - /bin/sh
+    - /init.sh
+    command: []
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm --https-port=8443
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: postgres
+      KC_DB_PASSWORD: ${FORGE_POSTGRES_PASSWORD}
+      KC_HTTPS_CERTIFICATE_FILE: /opt/keycloak/certs/cert.pem
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /opt/keycloak/certs/key.pem
+      KC_HOSTNAME: localhost
+      KC_HTTPS_PORT: 8443
+      KC_HOSTNAME_STRICT: 'false'
+    volumes:
+    - ./config/keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    - forge-keycloak-data:/opt/keycloak/data
+    - forge-keycloak-certs:/opt/keycloak/certs:ro
+    ports:
+    - 18080:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak-certgen:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - timeout 5 bash -c 'cat < /dev/null > /dev/tcp/localhost/8443'
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+  platform-api-certgen:
+    image: alpine/openssl:latest
+    volumes:
+    - forge-platform-api-certs:/certs
+    - ./scripts/init-platform-api-certs.sh:/init.sh:ro
+    entrypoint:
+    - /bin/sh
+    - /init.sh
+    command: []
+  platform-api-jwtkeygen:
+    image: alpine/openssl:latest
+    volumes:
+    - forge-platform-api-jwt:/keys
+    - ./scripts/init-platform-api-jwt.sh:/init.sh:ro
+    entrypoint:
+    - /bin/sh
+    - /init.sh
+    command: []
+  gateway-certgen:
+    image: alpine/openssl:latest
+    volumes:
+    - forge-gateway-listener:/listener
+    - forge-gateway-public-certs:/public-certs
+    - ./scripts/init-gateway-certs.sh:/init.sh:ro
+    entrypoint:
+    - /bin/sh
+    - /init.sh
+    command: []
+  gateway-aesgcm:
+    image: alpine/openssl:latest
+    volumes:
+    - forge-gateway-aesgcm:/keys
+    - ./scripts/init-gateway-aesgcm.sh:/init.sh:ro
+    entrypoint:
+    - /bin/sh
+    - /init.sh
+    command: []
+  portal-init:
+    image: alpine/openssl:latest
+    volumes:
+    - forge-keycloak-certs:/certs-keycloak:ro
+    - forge-platform-api-certs:/certs-platform-api:ro
+    - forge-portal-tls:/portal-tls
+    - forge-portal-ca:/portal-ca
+    - ./scripts/init-portal-certs.sh:/init.sh:ro
+    entrypoint:
+    - /bin/sh
+    - /init.sh
+    command: []
+    depends_on:
+      keycloak-certgen:
+        condition: service_completed_successfully
+      platform-api-certgen:
+        condition: service_completed_successfully
+  platform-api:
+    image: ghcr.io/wso2/api-platform/platform-api@sha256:294164e304196fed03e95aff80c7464449a6ed74b15204bb658f60c4ff5f1d88
+    restart: unless-stopped
+    env_file:
+    - ./secrets.env
+    environment:
+      APIP_CP_DATABASE_DRIVER: postgres
+      APIP_CP_DATABASE_HOST: postgres
+      APIP_CP_DATABASE_PORT: '5432'
+      APIP_CP_DATABASE_NAME: platform_api
+      APIP_CP_DATABASE_USER: postgres
+      APIP_CP_DATABASE_PASSWORD: ${FORGE_POSTGRES_PASSWORD}
+      APIP_CP_DATABASE_SSL_MODE: disable
+      APIP_CP_DATABASE_EXECUTE_SCHEMA_DDL: 'true'
+      APIP_CP_DEFAULT_API_PORTAL_API_URL: https://api-portal:9543
+      APIP_CP_AUTH_MODE: idp
+      APIP_CP_AUTH_IDP_NAME: keycloak
+      APIP_CP_AUTH_IDP_JWKS_URL: https://keycloak:8443/realms/forge/protocol/openid-connect/certs
+      APIP_CP_AUTH_IDP_ISSUER: https://keycloak:8443/realms/forge
+      APIP_CP_AUTH_IDP_AUTHORIZATION_URL: https://localhost:18443/realms/forge/protocol/openid-connect/auth
+      APIP_CP_AUTH_IDP_TOKEN_URL: https://keycloak:8443/realms/forge/protocol/openid-connect/token
+      APIP_CP_AUTH_IDP_USER_INFO_URL: https://keycloak:8443/realms/forge/protocol/openid-connect/userinfo
+      APIP_CP_AUTH_IDP_CLIENT_ID: acp-console
+      APIP_CP_AUTH_IDP_CLIENT_SECRET: forge-acp-secret-change-in-production
+    command:
+    - -config
+    - /etc/platform-api/config.toml
+    volumes:
+    - ./config/platform-api-config.toml:/etc/platform-api/config.toml:ro
+    - ./config/role-to-scope-mapping.yaml:/etc/platform-api/role-to-scope-mapping.yaml:ro
+    - forge-platform-api-certs:/app/data/certs:ro
+    - forge-platform-api-jwt:/etc/platform-api/keys:ro
+    - forge-platform-api-data:/app/data
+    - forge-portal-ca:/etc/platform-api/portal-ca:ro
+    ports:
+    - 9243:9243
+    depends_on:
+      postgres:
+        condition: service_healthy
+      platform-api-certgen:
+        condition: service_completed_successfully
+      platform-api-jwtkeygen:
+        condition: service_completed_successfully
+      portal-init:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+  api-portal:
+    image: forge-api-portal:1.0.0
+    restart: unless-stopped
+    environment:
+      NODE_EXTRA_CA_CERTS: /etc/api-portal/ca/bundle.pem
+      APIP_AP_DATABASE_PASSWORD: ${FORGE_POSTGRES_PASSWORD}
+      APIP_AP_SECURITY_ENCRYPTION_KEY: ${FORGE_PORTAL_ENCRYPTION_KEY}
+      APIP_AP_SECURITY_SESSION_SECRET: ${FORGE_PORTAL_SESSION_SECRET}
+      APIP_AP_INTERNAL_AUTH_HASH: ${FORGE_PORTAL_INTERNAL_HASH}
+      APIP_AP_AUTH_MODE: idp
+      APIP_AP_AUTH_IDP_NAME: keycloak
+      APIP_AP_AUTH_IDP_ISSUER: https://keycloak:8443/realms/forge
+      APIP_AP_AUTH_IDP_JWKS_URL: https://keycloak:8443/realms/forge/protocol/openid-connect/certs
+      APIP_AP_AUTH_IDP_CLIENT_ID: api-portal
+      APIP_AP_AUTH_IDP_CLIENT_SECRET: forge-portal-secret-change-in-production
+      APIP_AP_AUTH_IDP_AUTHORIZATION_URL: https://localhost:18443/realms/forge/protocol/openid-connect/auth
+      APIP_AP_AUTH_IDP_TOKEN_URL: https://keycloak:8443/realms/forge/protocol/openid-connect/token
+      APIP_AP_AUTH_IDP_USER_INFO_URL: https://keycloak:8443/realms/forge/protocol/openid-connect/userinfo
+      APIP_AP_AUTH_IDP_CALLBACK_URL: https://localhost:19543/api-portal/default/callback
+    volumes:
+    - ./config/devportal-config.toml:/app/configs/config.toml:ro
+    - ./config/portal-role-to-scope-mapping.yaml:/etc/api-portal/role-to-scope-mapping.yaml:ro
+    - forge-portal-tls:/etc/api-portal/tls:ro
+    - forge-portal-ca:/etc/api-portal/ca:ro
+    - type: volume
+      source: forge-platform-api-certs
+      target: /etc/api-portal/certs/cert.pem
+      read_only: true
+      volume:
+        subpath: cert.pem
+    - type: volume
+      source: forge-platform-api-jwt
+      target: /etc/api-portal/keys/jwt_public.pem
+      read_only: true
+      volume:
+        subpath: jwt_public.pem
+    ports:
+    - 9543:9543
+    - 19543:9543
+    depends_on:
+      platform-api:
+        condition: service_started
+      keycloak:
+        condition: service_healthy
+      portal-init:
+        condition: service_completed_successfully
+  api-control-plane:
+    build:
+      context: ${FORGE_SOURCE_DIR:-../src/api-platform}/portals/api-control-plane
+      additional_contexts:
+        httpkit: ${FORGE_SOURCE_DIR:-../src/api-platform}/httpkit
+      args:
+        VITE_MOESIF_WEB_URL: http://localhost:3001
+    image: forge-acp:1.0.0
+    restart: unless-stopped
+    environment:
+      APIP_ACP_CONTROL_PLANE_URL: https://platform-api:9243
+      APIP_ACP_CONTROL_PLANE_TLS_SKIP_VERIFY: 'true'
+      APIP_ACP_AUTH_MODE: oidc
+      APIP_ACP_AUTH_OIDC_ENABLED: 'true'
+      APIP_ACP_AUTH_OIDC_DISCOVERY: 'false'
+      APIP_ACP_AUTH_OIDC_AUTHORITY: https://keycloak:8443/realms/forge
+      APIP_ACP_AUTH_OIDC_ISSUER: https://keycloak:8443/realms/forge
+      APIP_ACP_AUTH_OIDC_AUTHORIZATION_ENDPOINT: https://localhost:18443/realms/forge/protocol/openid-connect/auth
+      APIP_ACP_AUTH_OIDC_TOKEN_ENDPOINT: https://keycloak:8443/realms/forge/protocol/openid-connect/token
+      APIP_ACP_AUTH_OIDC_END_SESSION_ENDPOINT: https://localhost:18443/realms/forge/protocol/openid-connect/logout
+      APIP_ACP_AUTH_OIDC_JWKS_URI: https://keycloak:8443/realms/forge/protocol/openid-connect/certs
+      APIP_ACP_AUTH_OIDC_CLIENT_ID: acp-console
+      APIP_ACP_AUTH_OIDC_CLIENT_SECRET: forge-acp-secret-change-in-production
+      APIP_ACP_AUTH_OIDC_REDIRECT_URL: http://localhost:8085/api/auth/callback
+      APIP_ACP_AUTH_OIDC_POST_LOGOUT_REDIRECT_URL: http://localhost:8085/
+      APIP_ACP_AUTH_OIDC_SCOPE: openid profile email offline_access ap_api ap_gateway
+        ap_organization
+      APIP_ACP_AUTH_OIDC_CLIENT_AUTH_METHOD: client_secret_post
+      APIP_ACP_AUTH_CLAIM_MAPPINGS_USERNAME: preferred_username
+      APIP_ACP_AUTH_CLAIM_MAPPINGS_EMAIL: email
+      APIP_ACP_AUTH_CLAIM_MAPPINGS_ROLES: realm_access.roles
+      APIP_ACP_AUTH_CLAIM_MAPPINGS_SCOPE: scope
+      APIP_ACP_AUTH_CLAIM_MAPPINGS_ORGANIZATION: organization
+      APIP_ACP_AUTH_AUTHORIZATION_MODE: role
+      APIP_ACP_AUTH_AUTHORIZATION_ROLE_TO_SCOPE_MAPPING: /etc/api-control-plane/role-to-scope-mapping.yaml
+      APIP_ACP_SESSION_COOKIE_SECURE: 'false'
+      APIP_ACP_SERVER_HTTP_PORT: '8082'
+      APIP_ACP_API_PORTAL_PUBLIC_URL: https://localhost:19543
+    volumes:
+    - ./config/acp-config.toml:/etc/api-control-plane/config.toml:ro
+    - ./config/role-to-scope-mapping.yaml:/etc/api-control-plane/role-to-scope-mapping.yaml:ro
+    ports:
+    - 8085:8082
+    depends_on:
+      platform-api:
+        condition: service_started
+      keycloak:
+        condition: service_healthy
+  gateway-controller:
+    image: ghcr.io/wso2/api-platform/forge-gateway-gateway-controller:1.2.0-otel
+    restart: unless-stopped
+    env_file:
+    - ./secrets.env
+    environment:
+      GATEWAY_CONTROLLER_HOST: gateway-controller
+    command:
+    - -config
+    - /etc/gateway-controller/config.toml
+    volumes:
+    - ./config/gateway-config.toml:/etc/gateway-controller/config.toml:ro
+    - forge-gateway-data:/app/data
+    - forge-gateway-public-certs:/app/certificates:ro
+    - forge-gateway-listener:/app/listener-certs:ro
+    - forge-gateway-aesgcm:/app/data/aesgcm-keys:ro
+    ports:
+    - 9090:9090
+    - 9094:9092
+    - 9011:9091
+    depends_on:
+      gateway-certgen:
+        condition: service_completed_successfully
+      gateway-aesgcm:
+        condition: service_completed_successfully
+  gateway-runtime:
+    image: ghcr.io/wso2/api-platform/forge-gateway-gateway-runtime:1.2.0-otel
+    env_file:
+    - ./secrets.env
+    restart: unless-stopped
+    environment:
+      GATEWAY_CONTROLLER_HOST: gateway-controller
+    command:
+    - --pol.config
+    - /etc/policy-engine/config.toml
+    volumes:
+    - ./config/gateway-config.toml:/etc/policy-engine/config.toml:ro
+    - forge-gateway-listener:/app/listener-certs:ro
+    ports:
+    - 8380:8080
+    - 8443:8443
+    - 8381:8081
+    - 9901:9901
+    - 9002:9002
+    - 9003:9003
+    depends_on:
+      gateway-controller:
+        condition: service_started
+  prometheus:
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    ports:
+    - 9095:9090
+    volumes:
+    - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+    - gateway-controller
+    - gateway-runtime
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    ports:
+    - 3001:3000
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${FORGE_GRAFANA_ADMIN_PASSWORD:?set in .env}
+      GF_USERS_DEFAULT_THEME: light
+      GF_AUTH_GENERIC_OAUTH_ENABLED: 'true'
+      GF_AUTH_GENERIC_OAUTH_NAME: Keycloak
+      GF_AUTH_GENERIC_OAUTH_ALLOW_SIGN_UP: 'true'
+      GF_AUTH_GENERIC_OAUTH_CLIENT_ID: acp-console
+      GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET: forge-acp-secret-change-in-production
+      GF_AUTH_GENERIC_OAUTH_SCOPES: openid profile email
+      GF_AUTH_GENERIC_OAUTH_AUTH_URL: https://localhost:18443/realms/forge/protocol/openid-connect/auth
+      GF_AUTH_GENERIC_OAUTH_TOKEN_URL: https://keycloak:8443/realms/forge/protocol/openid-connect/token
+      GF_AUTH_GENERIC_OAUTH_API_URL: https://keycloak:8443/realms/forge/protocol/openid-connect/userinfo
+      GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH: realm_access.roles
+      GF_AUTH_GENERIC_OAUTH_TLS_SKIP_VERIFY_INSECURE: 'true'
+      GF_AUTH_DISABLE_LOGIN_FORM: 'false'
+      GF_USERS_ALLOW_SIGN_UP: 'true'
+      GF_USERS_AUTO_ASSIGN_ORG: 'true'
+      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Viewer
+    volumes:
+    - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+    - ./observability/grafana/dashboards:/etc/grafana/dashboards:ro
+    - ./observability/grafana/provisioning/config/grafana.ini:/etc/grafana/grafana.ini:ro
+    - forge-grafana-data:/var/lib/grafana
+    depends_on:
+    - prometheus
+    - loki
+  loki:
+    image: grafana/loki:3.5.0
+    restart: unless-stopped
+    command:
+    - -config.file=/etc/loki/config.yaml
+    - -target=all
+    ports:
+    - 3100:3100
+    volumes:
+    - ./observability/loki/config.yaml:/etc/loki/config.yaml:ro
+    - forge-loki-data:/loki
+  keycloak-proxy:
+    image: nginx:alpine
+    container_name: forge-keycloak-proxy
+    depends_on:
+    - keycloak
+    volumes:
+    - ./config/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    - forge-keycloak-certs:/etc/nginx/certs:ro
+    ports:
+    - 18443:8443
+    networks:
+    - forge
+volumes:
+  forge-postgres: null
+  forge-platform-api-certs: null
+  forge-platform-api-jwt: null
+  forge-platform-api-data: null
+  forge-portal-tls: null
+  forge-portal-ca: null
+  forge-gateway-listener: null
+  forge-gateway-public-certs: null
+  forge-gateway-aesgcm: null
+  forge-gateway-data: null
+  forge-grafana-data: null
+  forge-loki-data: null
+  forge-keycloak-data: null
+  forge-keycloak-certs: null
+networks:
+  default:
+    name: forge
+  forge:
+    name: forge

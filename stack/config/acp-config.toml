@@ -1,0 +1,119 @@
+[api_control_plane]
+
+domain = '{{ env "APIP_ACP_DOMAIN" "localhost:8082" }}'
+
+# Console features to hide, by name. Each page-level name (metrics, logs,
+# observability, insights, api-insights, compliance, subscription-plans, meters,
+# service-accounts)
+# leaves the sidebar and its page answers "not found"; paidplan instead keeps
+# paid plans "coming soon" (no Paid plan switch). Unset or empty keeps every
+# feature on. A TOML array
+# (disable_features = ["metrics", "meters"]) or, via the env var, a
+# comma-separated list (APIP_ACP_DISABLE_FEATURES=metrics,meters).
+disable_features = '{{ env "APIP_ACP_DISABLE_FEATURES" "" }}'
+
+[api_control_plane.server.http]
+
+enabled = '{{ env "APIP_ACP_SERVER_HTTP_ENABLED" "true" }}'
+port    = '{{ env "APIP_ACP_SERVER_HTTP_PORT" "8082" }}'
+
+[api_control_plane.server.https]
+
+enabled = '{{ env "APIP_ACP_SERVER_HTTPS_ENABLED" "false" }}'
+
+
+[api_control_plane.logging]
+
+level = '{{ env "APIP_ACP_LOGGING_LEVEL" "info" }}'   # debug | info | warn | error
+
+
+[api_control_plane.control_plane]
+
+url             = '{{ env "APIP_ACP_CONTROL_PLANE_URL" "https://platform-api:9243" }}'
+tls_skip_verify = '{{ env "APIP_ACP_CONTROL_PLANE_TLS_SKIP_VERIFY" "true" }}'
+
+
+[api_control_plane.policy_hub]
+
+base_url = '{{ env "APIP_ACP_POLICY_HUB_BASE_URL" "" }}'
+web_url = '{{ env "APIP_ACP_POLICY_HUB_WEB_URL" "" }}'
+
+
+[api_control_plane.api_portal]
+
+public_url = '{{ env "APIP_ACP_API_PORTAL_PUBLIC_URL" "" }}'
+
+
+[[api_control_plane.gateway_versions]]
+type    = "regular"
+version = "2026.09.24"
+channel = "STS"
+
+[[api_control_plane.gateway_versions]]
+type           = "regular"
+version        = "1.1"
+latest_version = "v1.1.0"
+channel        = "LTS"
+
+[[api_control_plane.gateway_versions]]
+type           = "regular"
+version        = "1.0"
+latest_version = "v1.0.0"
+channel        = "LTS"
+
+[[api_control_plane.gateway_versions]]
+type           = "event"
+version        = "1.0"
+latest_version = "v1.0.0"
+channel        = "LTS"
+
+
+[api_control_plane.gateway]
+
+controlplane_host = '{{ env "APIP_ACP_GATEWAY_CONTROLPLANE_HOST" "" }}'
+
+
+[api_control_plane.session]
+
+[api_control_plane.session.cookie]
+secure = '{{ env "APIP_ACP_SESSION_COOKIE_SECURE" "false" }}'
+
+
+[api_control_plane.auth]
+
+mode = '{{ env "APIP_ACP_AUTH_MODE" "oidc" }}'
+
+[api_control_plane.auth.oidc]
+
+enabled                  = '{{ env "APIP_ACP_AUTH_OIDC_ENABLED" "true" }}'
+authority                = '{{ env "APIP_ACP_AUTH_OIDC_AUTHORITY" "https://keycloak:8443/realms/forge" }}'
+issuer                   = '{{ env "APIP_ACP_AUTH_OIDC_ISSUER" "https://keycloak:8443/realms/forge" }}'
+discovery                = '{{ env "APIP_ACP_AUTH_OIDC_DISCOVERY" "true" }}'
+authorization_endpoint   = '{{ env "APIP_ACP_AUTH_OIDC_AUTHORIZATION_ENDPOINT" "" }}'
+token_endpoint           = '{{ env "APIP_ACP_AUTH_OIDC_TOKEN_ENDPOINT" "" }}'
+end_session_endpoint     = '{{ env "APIP_ACP_AUTH_OIDC_END_SESSION_ENDPOINT" "" }}'
+userinfo_endpoint        = '{{ env "APIP_ACP_AUTH_OIDC_USERINFO_ENDPOINT" "" }}'
+jwks_uri                 = '{{ env "APIP_ACP_AUTH_OIDC_JWKS_URI" "https://keycloak:8443/realms/forge/protocol/openid-connect/certs" }}'
+client_id                = '{{ env "APIP_ACP_AUTH_OIDC_CLIENT_ID" "acp-console" }}'
+client_secret            = '{{ env "APIP_ACP_AUTH_OIDC_CLIENT_SECRET" "" }}'
+client_auth_method       = '{{ env "APIP_ACP_AUTH_OIDC_CLIENT_AUTH_METHOD" "client_secret_post" }}'
+redirect_url             = '{{ env "APIP_ACP_AUTH_OIDC_REDIRECT_URL" "https://localhost:18085/api/auth/callback" }}'
+post_logout_redirect_url = '{{ env "APIP_ACP_AUTH_OIDC_POST_LOGOUT_REDIRECT_URL" "https://localhost:18085/" }}'
+scope                    = '{{ env "APIP_ACP_AUTH_OIDC_SCOPE" "openid profile email offline_access ap:api:* ap:gateway:* ap:organization:*" }}'
+resource                 = '{{ env "APIP_ACP_AUTH_OIDC_RESOURCE" "" }}'
+
+[api_control_plane.auth.claim_mappings]
+
+display_name = '{{ env "APIP_ACP_AUTH_CLAIM_MAPPINGS_DISPLAY_NAME" "name" }}'
+username   = '{{ env "APIP_ACP_AUTH_CLAIM_MAPPINGS_USERNAME" "preferred_username" }}'
+email      = '{{ env "APIP_ACP_AUTH_CLAIM_MAPPINGS_EMAIL" "email" }}'
+roles      = '{{ env "APIP_ACP_AUTH_CLAIM_MAPPINGS_ROLES" "realm_access.roles" }}'
+scope      = '{{ env "APIP_ACP_AUTH_CLAIM_MAPPINGS_SCOPE" "scope" }}'
+organization = '{{ env "APIP_ACP_AUTH_CLAIM_MAPPINGS_ORGANIZATION" "organization" }}'
+org_name   = '{{ env "APIP_ACP_AUTH_CLAIM_MAPPINGS_ORG_NAME" "org_name" }}'
+org_handle = '{{ env "APIP_ACP_AUTH_CLAIM_MAPPINGS_ORG_HANDLE" "org_handle" }}'
+
+[api_control_plane.auth.authorization]
+
+mode                  = '{{ env "APIP_ACP_AUTH_AUTHORIZATION_MODE" "role" }}'
+role_to_scope_mapping = '{{ env "APIP_ACP_AUTH_AUTHORIZATION_ROLE_TO_SCOPE_MAPPING" "/etc/api-control-plane/role-to-scope-mapping.yaml" }}'

@@ -1,0 +1,74 @@
+# API Portal configuration for the all-in-one (build-from-source) compose
+# stack. Mounted at /app/configs/config.toml — replaces the image's shipped
+# configs/config.toml, which fails closed at startup on the required security
+# secrets and only wires the SQLite `path` key (this stack shares one Postgres
+# server with platform-api).
+#
+# Every key lives under the single [api_portal] table; configLoader.js
+# unwraps it and IGNORES anything outside it, so a section at the top level is
+# silently dropped and its defaults (src/config/configDefaults.js) win instead.
+#
+# There is NO automatic APIP_AP_* environment-variable override — an env var set
+# in docker-compose.yaml's `API Portal.environment` block only takes effect where
+# a key below explicitly references it via a {{ env "..." }} token.
+
+[api_portal.server]
+port = '{{ env "APIP_AP_SERVER_PORT" "9543" }}'
+
+[api_portal.server.https]
+# Enabled: platform-api -> portal publish traffic is TLS (url must match ^https://).
+enabled = true
+cert_file = '/etc/api-portal/tls/cert.pem'
+key_file = '/etc/api-portal/tls/key.pem'
+
+[api_portal.logging]
+console_only = '{{ env "APIP_AP_LOGGING_CONSOLE_ONLY" "true" }}'
+
+[api_portal.health]
+# Clients allowed to call /health and /ready. "*" (the default) allows every client;
+# list IP addresses or CIDR ranges, comma-separated, to restrict it.
+allowed_clients = '{{ env "APIP_AP_HEALTH_ALLOWED_CLIENTS" "*" }}'
+
+[api_portal.database]
+driver   = '{{ env "APIP_AP_DATABASE_DRIVER" "postgres" }}'
+host     = '{{ env "APIP_AP_DATABASE_HOST" "postgres" }}'
+port     = '{{ env "APIP_AP_DATABASE_PORT" "5432" }}'
+name     = '{{ env "APIP_AP_DATABASE_NAME" "api_portal" }}'
+user     = '{{ env "APIP_AP_DATABASE_USER" "postgres" }}'
+password = '{{ env "APIP_AP_DATABASE_PASSWORD" "postgres" }}'
+
+[api_portal.organization]
+handle       = '{{ env "APIP_AP_ORGANIZATION_HANDLE" "default" }}'
+display_name = '{{ env "APIP_AP_ORGANIZATION_DISPLAY_NAME" "Default" }}'
+portal_id    = '{{ env "APIP_AP_ORGANIZATION_PORTAL_ID" "forge-portal" }}'
+
+[api_portal.auth]
+mode = "idp"
+
+[api_portal.auth.idp]
+name                = '{{ env "APIP_AP_AUTH_IDP_NAME" "keycloak" }}'
+issuer              = '{{ env "APIP_AP_AUTH_IDP_ISSUER" "https://keycloak:8443/realms/forge" }}'
+jwks_url            = '{{ env "APIP_AP_AUTH_IDP_JWKS_URL" "https://keycloak:8443/realms/forge/protocol/openid-connect/certs" }}'
+authorization_url   = '{{ env "APIP_AP_AUTH_IDP_AUTHORIZATION_URL" "https://localhost:18443/realms/forge/protocol/openid-connect/auth" }}'
+token_url           = '{{ env "APIP_AP_AUTH_IDP_TOKEN_URL" "https://keycloak:8443/realms/forge/protocol/openid-connect/token" }}'
+user_info_url       = '{{ env "APIP_AP_AUTH_IDP_USER_INFO_URL" "https://keycloak:8443/realms/forge/protocol/openid-connect/userinfo" }}'
+client_id           = '{{ env "APIP_AP_AUTH_IDP_CLIENT_ID" "api-portal" }}'
+client_secret       = '{{ env "APIP_AP_AUTH_IDP_CLIENT_SECRET" "" }}'
+callback_url        = '{{ env "APIP_AP_AUTH_IDP_CALLBACK_URL" "https://localhost:19543/api-portal/default/callback" }}'
+
+[api_portal.security]
+# Required — API Portal fails closed at startup if either doesn't resolve to a
+# 64-char hex string. Set APIP_AP_SECURITY_ENCRYPTION_KEY / APIP_AP_SECURITY_SESSION_SECRET
+# in the environment before `docker compose up` (e.g. `openssl rand -hex 32` each).
+encryption_key = '{{ env "APIP_AP_SECURITY_ENCRYPTION_KEY" }}'
+session_secret = '{{ env "APIP_AP_SECURITY_SESSION_SECRET" }}'
+
+[api_portal.internal_auth]
+# Verifies the sha256 hash of the raw shared key platform-api uses for publish pushes.
+hash = '{{ env "APIP_AP_INTERNAL_AUTH_HASH" }}'
+
+[api_portal.auth.authorization]
+# The self-hosted platform-api authenticates to this portal with the shared
+# internal key; that principal carries the role "platform-api-system". Point the
+# portal at our mapping which grants it the dp_admin equivalent (dp_admin anchor).
+role_to_scope_mapping = '/etc/api-portal/role-to-scope-mapping.yaml'

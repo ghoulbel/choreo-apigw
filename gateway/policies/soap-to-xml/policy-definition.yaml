@@ -1,0 +1,13 @@
+name: soap-to-xml
+version: v1.0.0
+displayName: SOAP to XML
+description: |
+  Strips a SOAP envelope and forwards only the inner XML of the <Body> element.
+  Rejects non-SOAP payloads with HTTP 400.
+parameters:
+  type: object
+  properties: {}
+  required: []
+systemParameters:
+  type: object
+  properties: {}

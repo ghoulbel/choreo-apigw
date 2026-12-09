@@ -1,0 +1,61 @@
+# Loki — single-binary (monolithic) store for the forge gateway's OTel
+# analytics events. Filesystem storage, no object store.
+#
+# The otlp_config below promotes the low-cardinality consumer-identity log
+# attributes to index labels so Grafana can aggregate them (topk / sum by /
+# count_uniq). Everything else (user.id, client.address, user_agent.original,
+# API/subscription ids, latencies, …) stays structured metadata — still
+# filterable per line, just not indexed as streams.
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  allow_structured_metadata: true
+  otlp_config:
+    log_attributes:
+      - action: index_label
+        attributes:
+          - wso2.application.name
+          - wso2.api.name
+          - user.name
+          - http.response.status_code
+
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+
+ruler:
+  storage:
+    type: local
+    local:
+      directory: /loki/rules
+  rule_path: /loki/rules-temp
+  ring:
+    kvstore:
+      store: inmemory

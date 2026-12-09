@@ -1,0 +1,21 @@
+name: xml-to-soap
+version: v1.0.0
+displayName: XML to SOAP
+description: |
+  Wraps an incoming (bare) XML payload into a SOAP 1.1 envelope
+  (soap:Envelope/soap:Body, namespace http://schemas.xmlsoap.org/soap/envelope/)
+  and sets Content-Type: text/xml; charset=utf-8 before forwarding upstream.
+parameters:
+  type: object
+  properties:
+    soapAction:
+      type: string
+      description: |
+        Optional SOAPAction header value sent to the upstream (SOAP 1.1).
+        Passed verbatim — supply a quoted literal for strict 1.1 interop
+        (e.g. "urn:example:action"). Empty = header omitted.
+      default: ""
+  required: []
+systemParameters:
+  type: object
+  properties: {}

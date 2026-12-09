@@ -1,0 +1,63 @@
+[platform_api]
+
+[platform_api.logging]
+level = "debug"
+
+[platform_api.health]
+allowed_clients = '{{ env "APIP_CP_HEALTH_ALLOWED_CLIENTS" "*" }}'
+
+[platform_api.health.database]
+# check_timeout   = '{{ env "APIP_CP_HEALTH_DATABASE_CHECK_TIMEOUT" "2s" }}'
+# startup_wait    = '{{ env "APIP_CP_HEALTH_DATABASE_STARTUP_WAIT" "5m" }}'
+# failure_window  = '{{ env "APIP_CP_HEALTH_DATABASE_FAILURE_WINDOW" "30s" }}'
+# failure_ratio   = '{{ env "APIP_CP_HEALTH_DATABASE_FAILURE_RATIO" "0.5" }}'
+# min_attempts    = '{{ env "APIP_CP_HEALTH_DATABASE_MIN_ATTEMPTS" "5" }}'
+# idle_period     = '{{ env "APIP_CP_HEALTH_DATABASE_IDLE_PERIOD" "10s" }}'
+# pool_saturation = '{{ env "APIP_CP_HEALTH_DATABASE_POOL_SATURATION" "0.9" }}'
+# pool_wait_limit = '{{ env "APIP_CP_HEALTH_DATABASE_POOL_WAIT_LIMIT" "5s" }}'
+
+[platform_api.security]
+encryption_key = '{{ file "/etc/platform-api/keys/encryption.key" }}'
+
+[platform_api.database]
+driver   = '{{ env "APIP_CP_DATABASE_DRIVER" "postgres" }}'
+host     = '{{ env "APIP_CP_DATABASE_HOST" "postgres" }}'
+port     = '{{ env "APIP_CP_DATABASE_PORT" "5432" }}'
+name     = '{{ env "APIP_CP_DATABASE_NAME" "platform_api" }}'
+user     = '{{ env "APIP_CP_DATABASE_USER" "postgres" }}'
+password = '{{ env "APIP_CP_DATABASE_PASSWORD" "" }}'
+ssl_mode = '{{ env "APIP_CP_DATABASE_SSL_MODE" "disable" }}'
+execute_schema_ddl = true
+
+# OIDC Configuration for Keycloak (HTTPS for auth endpoints, HTTP for JWKS)
+[platform_api.auth]
+mode = "idp"
+
+[platform_api.auth.idp]
+name                = '{{ env "APIP_CP_AUTH_IDP_NAME" "keycloak" }}'
+jwks_url            = '{{ env "APIP_CP_AUTH_IDP_JWKS_URL" "http://keycloak:8080/realms/forge/protocol/openid-connect/certs" }}'
+issuer              = '{{ env "APIP_CP_AUTH_IDP_ISSUER" "https://keycloak:8443/realms/forge" }}'
+authorization_url   = '{{ env "APIP_CP_AUTH_IDP_AUTHORIZATION_URL" "https://localhost:18443/realms/forge/protocol/openid-connect/auth" }}'
+token_url           = '{{ env "APIP_CP_AUTH_IDP_TOKEN_URL" "https://keycloak:8443/realms/forge/protocol/openid-connect/token" }}'
+user_info_url       = '{{ env "APIP_CP_AUTH_IDP_USER_INFO_URL" "https://keycloak:8443/realms/forge/protocol/openid-connect/userinfo" }}'
+client_id           = '{{ env "APIP_CP_AUTH_IDP_CLIENT_ID" "acp-console" }}'
+client_secret       = '{{ env "APIP_CP_AUTH_IDP_CLIENT_SECRET" "" }}'
+
+[platform_api.auth.claim_mappings]
+# Keycloak uses "preferred_username" for username, "email" for email, "realm_access.roles" for roles
+username   = '{{ env "APIP_CP_AUTH_CLAIM_MAPPINGS_USERNAME" "preferred_username" }}'
+email      = '{{ env "APIP_CP_AUTH_CLAIM_MAPPINGS_EMAIL" "email" }}'
+roles      = '{{ env "APIP_CP_AUTH_CLAIM_MAPPINGS_ROLES" "realm_access.roles" }}'
+scope      = '{{ env "APIP_CP_AUTH_CLAIM_MAPPINGS_SCOPE" "scope" }}'
+organization = '{{ env "APIP_CP_AUTH_CLAIM_MAPPINGS_ORGANIZATION" "organization" }}'
+org_name   = '{{ env "APIP_CP_AUTH_CLAIM_MAPPINGS_ORG_NAME" "org_name" }}'
+org_handle = '{{ env "APIP_CP_AUTH_CLAIM_MAPPINGS_ORG_HANDLE" "org_handle" }}'
+
+[platform_api.auth.authorization]
+enabled = true
+mode    = "role"
+role_to_scope_mapping = "/etc/platform-api/role-to-scope-mapping.yaml"
+
+[platform_api.http_client.tls]
+root_ca_file = "/etc/platform-api/portal-ca/cert.pem"
+insecure_skip_verify = true

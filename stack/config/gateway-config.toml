@@ -1,0 +1,98 @@
+# Forge — shared gateway config for controller (/etc/gateway-controller/config.toml)
+# and runtime/policy-engine (/etc/policy-engine/config.toml).
+# Secrets are NOT in this file — they come from secrets.env via {{ env }} tokens.
+
+[analytics]
+enabled = true
+enabled_publishers = ["moesif", "otel"]
+
+[analytics.publishers.moesif]
+  moesif_base_url = 'https://eu.api.moesif.net'
+  application_id = '{{ env "APIP_GW_ANALYTICS_PUBLISHERS_MOESIF_APPLICATION_ID" }}'
+  publish_interval = 1
+  batch_size = 1
+  timer_wakeup_seconds = 1
+  event_queue_size = 100
+
+[analytics.publishers.otel]
+  # OTLP/HTTP JSON directly to Loki's native OTLP endpoint (no collector).
+  # Consumer attributes become Loki labels via otlp_config.log_attributes.
+  endpoint = "http://loki:3100/otlp/v1/logs"
+  service_name = "forge-gateway"
+  batch_size = 256
+  flush_interval = "5s"
+  timeout = "10s"
+  allow_insecure_transport = true
+
+[tracing]
+enabled = false
+
+[router]
+gateway_host = "*"
+listener_port = 8080
+https_enabled = true
+https_port = 8443
+tracing_service_name = "router"
+
+[router.access_logs]
+enabled = true
+
+[router.downstream_tls]
+cert_path = "./listener-certs/default-listener.crt"
+key_path = "./listener-certs/default-listener.key"
+minimum_protocol_version = "TLS1_2"
+maximum_protocol_version = "TLS1_3"
+ciphers = "ECDHE-ECDSA-AES128-GCM-SHA256,ECDHE-RSA-AES128-GCM-SHA256,ECDHE-ECDSA-AES128-SHA,ECDHE-RSA-AES128-SHA,AES128-GCM-SHA256,AES128-SHA,ECDHE-ECDSA-AES256-GCM-SHA384,ECDHE-RSA-AES256-GCM-SHA384,ECDHE-ECDSA-AES256-SHA,ECDHE-RSA-AES256-SHA,AES256-GCM-SHA384,AES256-SHA"
+ecdh_curves = "X25519,P-256"
+
+[controller.server]
+gateway_id = '{{ env "APIP_GW_CONTROLLER_SERVER_GATEWAY_ID" "forge-gateway-001" }}'
+
+[controller.storage]
+type = '{{ env "APIP_GW_CONTROLLER_STORAGE_TYPE" "sqlite" }}'
+
+[controller.storage.sqlite]
+path = '{{ env "APIP_GW_CONTROLLER_STORAGE_SQLITE_PATH" "./data/gateway.db" }}'
+
+[controller.controlplane]
+# Connected to the self-hosted platform-api (forge control plane).
+# Registration token lives in secrets.env (APIP_GW_CONTROLLER_CONTROLPLANE_TOKEN).
+host = 'platform-api:9243'
+token = '{{ env "APIP_GW_CONTROLLER_CONTROLPLANE_TOKEN" "" }}'
+insecure_skip_verify = true
+gateway_name = '{{ env "APIP_GW_CONTROLLER_CONTROLPLANE_GATEWAY_NAME" "forge-gateway" }}'
+
+[controller.policies]
+definitions_path = '{{ env "APIP_GW_CONTROLLER_POLICIES_DEFINITIONS_PATH" "./default-policies" }}'
+
+[controller.auth.basic]
+enabled = true
+
+[[controller.auth.basic.users]]
+username        = '{{ env "APIP_GW_CONTROLLER_AUTH_BASIC_ADMIN_USERNAME" "" }}'
+password        = '{{ env "APIP_GW_CONTROLLER_AUTH_BASIC_ADMIN_PASSWORD_HASH" "" }}'
+password_hashed = true
+roles           = ["admin"]
+
+[controller.logging]
+level = '{{ env "APIP_GW_CONTROLLER_LOGGING_LEVEL" "info" }}'
+
+[policy_engine.logging]
+level = "info"
+
+# jwt-auth key managers:
+# 1. DemoIssuer — static keypair for UC2 Swiss-Transport demo (apis/uc2/)
+# 2. Keycloak — dynamic JWKS from Keycloak realm "forge" for OIDC tokens
+[policy_configurations.jwtauth_v1]
+keymanagers = [
+  { name = "DemoIssuer", issuer = "demo-issuer-001", jwks = { local = { inline = "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAslUL46Uu/lYSzJppr9Z/\nt5Dk2PbjUWgDUoJIjamw6fJd+L15AJn2DvyQ9/L5ppi7t7fO5JWWGJ7ykyGmg7I7\nVvao3MfG4K3QHzPkENzKLswmH3SguBMyFayK+K22qXvvEIyWr6lhe9I4OoSWEWPE\n4BI2zad/IuUMNYcLhVdimyKYLrvbhUTb6qSTa+NSq7g3Z6xt3n5X4helEfxom7uD\nmIpgTHuxoFO5jWj0m+Y7MKo4IWIAG3oAxjw81sHm8ul5gORouXEED48JAKGEQqJQ\nt+csMfd7/PL/CLZ69KtBU7YnSfLDuc8sltAZQMOK5wKHsZ2Ss6xfe6LdOPCQBmh/\n2QIDAQAB\n-----END PUBLIC KEY-----" } } },
+  { name = "Keycloak", issuer = "https://keycloak:8443/realms/forge", jwks_url = "https://keycloak:8443/realms/forge/protocol/openid-connect/certs" },
+]
+
+[controller.metrics]
+enabled = true
+port = 9091
+
+[policy_engine.metrics]
+enabled = true
+port = 9003

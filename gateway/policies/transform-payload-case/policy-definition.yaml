@@ -1,0 +1,17 @@
+name: transform-payload-case
+version: v1.0.0
+displayName: Transform Payload Case
+description: |
+  Transforms the request body text to the specified case (uppercase or lowercase)
+parameters:
+  type: object
+  properties:
+    case:
+      type: string
+      enum: ["upper", "lower"]
+      description: The case to transform the payload to
+      default: "upper"
+  required: ["case"]
+systemParameters:
+  type: object
+  properties: {}

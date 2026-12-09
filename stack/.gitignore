@@ -1,0 +1,8 @@
+# Forge — secrets & generated files. Never commit these.
+.env
+secrets.env
+config/gateway-config.toml.bak
+*.log
+
+# Optional local clone of wso2/api-platform for building the ACP image.
+src/
