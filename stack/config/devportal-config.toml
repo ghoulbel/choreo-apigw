@@ -72,3 +72,12 @@ hash = '{{ env "APIP_AP_INTERNAL_AUTH_HASH" }}'
 # internal key; that principal carries the role "platform-api-system". Point the
 # portal at our mapping which grants it the dp_admin equivalent (dp_admin anchor).
 role_to_scope_mapping = '/etc/api-portal/role-to-scope-mapping.yaml'
+
+[api_portal.auth.claim_mappings]
+# The portal's built-in default is the top-level `roles` claim, but Keycloak
+# emits realm roles under `realm_access.roles`. Without this override the portal
+# sees no roles for a Keycloak user → isAdmin=false → the Settings area stays
+# hidden (sidebar conditional) and `requireAdmin` returns 403. The admin user
+# genuinely carries the realm role `admin` (matching the portal_roles.admin
+# default `admin`), so only the claim path needs correcting.
+roles = 'realm_access.roles'

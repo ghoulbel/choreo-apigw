@@ -108,6 +108,29 @@ ACP-Übersicht das Portal als verbunden, und Publish/Push funktioniert.
 > `APIP_AP_INTERNAL_AUTH_HASH` speichert (siehe §4). Beim Anlegen wird er verschlüsselt
 > abgelegt und nie zurückgegeben.
 
+### 7. Admin-Rolle & Einstellungen (Settings)
+
+Das Portal blendet den **Settings**-Bereich nur für Administratoren ein (`sidebar.hbs`:
+`{{#if profile.isAdmin}}`; `settingsRoute.js` verlangt `req.user.isAdmin`, sonst 403).
+`isAdmin` wird aus den Rollen im Token abgeleitet.
+
+**Problem:** Das Portal liest Rollen standardmässig aus dem **Top-Level-Claim `roles`**
+(`auth.claim_mappings.roles`, Default `'roles'`). Keycloak legt Realm-Rollen jedoch unter
+**`realm_access.roles`** ab. Folge: Das Portal sieht keine Rolle → `isAdmin=false` → der
+`admin`-Nutzer (der die Realm-Rolle `admin` tatsächlich besitzt) sieht **keine Settings**.
+
+**Fix:**
+
+```toml
+[api_portal.auth.claim_mappings]
+roles = 'realm_access.roles'
+```
+
+Damit wird die Realm-Rolle `admin` erkannt; da `portal_roles.admin` (Default) ebenfalls
+`admin` heisst, wird der Nutzer korrekt als Admin behandelt (`isAdmin=true`) und die
+Settings erscheinen. Nach der Änderung das Portal neu erstellen
+(`docker compose up -d --force-recreate api-portal`) und **neu anmelden**.
+
 ## Build ausführen
 
 ```bash
