@@ -86,6 +86,36 @@ insecure_skip_verify = true
 
 Self-signed-Zertifikate werden akzeptiert (`insecure_skip_verify = true`).
 
+### 7. Gateway-Relay (Test-Konsole → Gateway)
+
+Die **Test-/Try-It-Konsole** im ACP ruft eine API nicht direkt am Gateway auf, sondern über
+die Platform API (`POST /api/v0.9/gateway-relay/invoke`). Die Platform API prüft dabei eine
+**Egress-Allowlist** (`gateway_relay.egress.allow_hosts`); ein Ziel, das auf keinen Eintrag
+passt, wird mit **403** `REST_API_INVOKE_TARGET_NOT_ALLOWED` abgewiesen. Die ACP-UI zeigt
+dafür «The portal is not configured to reach this gateway. Ask an administrator to allow
+it.» — der Fehler sitzt also **nicht** am Portal, sondern in der Platform API.
+
+**Der Upstream-Default ist nur `https://localhost:8443`.** `bootstrap.sh` registriert das
+Gateway aber unter der In-Netzwerk-Adresse `https://gateway-runtime:8443` — die im Default
+fehlt und daher jeden Test-Aufruf mit 403 blockiert. Deshalb:
+
+```toml
+[platform_api.gateway_relay]
+tls_skip_verify = true
+
+[platform_api.gateway_relay.egress]
+allow_hosts = '{{ env "APIP_CP_GATEWAY_RELAY_EGRESS_ALLOW_HOSTS" "https://gateway-runtime:8443,https://localhost:8443" }}'
+```
+
+- `allow_hosts` enthält die registrierte Gateway-Adresse `https://gateway-runtime:8443`
+  (kommagetrennt, `*`-Glob im Host erlaubt).
+- `tls_skip_verify = true`, weil das Gateway ein **selbstsigniertes** Zertifikat nutzt —
+  sonst folgt nach der Allowlist-Prüfung `REST_API_INVOKE_UPSTREAM_UNREACHABLE`.
+  (`ca_file` und `tls_skip_verify` sind alternativ; hier nur Letzteres setzen.)
+
+> **Änderung wirkt erst nach Neuerstellen:** `docker compose up -d --force-recreate platform-api`
+> (die Config ist read-only gemountet).
+
 ## Zur Laufzeit erzeugte Zustände (nicht reproduzierbar aus dem Repo)
 
 Folgende Daten werden **zur Laufzeit** erzeugt und sind **nicht** Teil des Repo:

@@ -61,3 +61,18 @@ role_to_scope_mapping = "/etc/platform-api/role-to-scope-mapping.yaml"
 [platform_api.http_client.tls]
 root_ca_file = "/etc/platform-api/portal-ca/cert.pem"
 insecure_skip_verify = true
+
+# Gateway-Relay (ACP Test/Try-It-Konsole): Die Platform API leitet den Testaufruf an
+# das Gateway weiter. Zwei Self-hosted-Defaults müssen überschrieben werden:
+#  1. allow_hosts — Upstream-Default ist nur `https://localhost:8443`. Der im Stack
+#     registrierte Gateway-Endpunkt `https://gateway-runtime:8443` (aus bootstrap.sh)
+#     wird deshalb mit REST_API_INVOKE_TARGET_NOT_ALLOWED (403) abgelehnt. Ohne
+#     passenden Eintrag ist NICHTS erreichbar.
+#  2. tls_skip_verify — Das Gateway liefert ein selbstsigniertes Zertifikat; ohne
+#     dieses Flag scheitert die Relay-Verbindung an der TLS-Prüfung
+#     (REST_API_INVOKE_UPSTREAM_UNREACHABLE).
+[platform_api.gateway_relay]
+tls_skip_verify = true
+
+[platform_api.gateway_relay.egress]
+allow_hosts = '{{ env "APIP_CP_GATEWAY_RELAY_EGRESS_ALLOW_HOSTS" "https://gateway-runtime:8443,https://localhost:8443" }}'
