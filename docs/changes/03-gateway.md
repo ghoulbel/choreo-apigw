@@ -37,14 +37,14 @@ unterscheidet sich. Siehe `images/README.md` für Details zum Taggen.
 (54 Policies, vollständiger Upstream-Katalog). Diese können als Ersatz verwendet werden,
 enthalten aber nicht die zusätzlichen im `1.2.0-otel`-Build enthaltenen Policies.
 
-### 2. OTel-Analytics → Loki
+### 2. OTel-Analytics → Loki (Moesif deaktiviert)
 
 In `gateway-config.toml`:
 
 ```toml
 [analytics]
 enabled = true
-publishers = ["moesif", "otel"]
+enabled_publishers = ["otel"]
 
 [analytics.publishers.otel]
 endpoint = "http://loki:3100/otlp/v1/logs"
@@ -52,8 +52,17 @@ service_name = "forge-gateway"
 ```
 
 Gateway-Analytics werden direkt an **Loki** (OTLP) gesendet — kein separater
-OTel-Collector nötig. (Moesif ist konfiguriert, aber ohne gültige Application ID funktionslos;
-die OTel-Pipeline ist die massgebende.)
+OTel-Collector nötig.
+
+**Moesif wurde entfernt** (Upstream-Default: `enabled_publishers = ["moesif", "otel"]`).
+Moesif ist ein externes Analytics-SaaS, das eine bezahlte Application ID erfordert und zu
+`eu.api.moesif.net` phone-home'd. Entscheidender: Die Config verweist auf die
+**pflichtige** Env-Variable `APIP_GW_ANALYTICS_PUBLISHERS_MOESIF_APPLICATION_ID` ohne
+Default — da `setup.sh` sie nicht erzeugt, **crasht** Controller und Runtime beim Start
+(`config interpolation failed … required env var … is not found`). Weil das Gateway
+**alle** `{{ env }}`-Tokens der Datei beim Start interpoliert, muss der komplette
+Moesif-Block entfernt werden (nicht nur deaktiviert). Die Analytics übernimmt die
+otel→Loki-Pipeline.
 
 ### 3. Control-Plane-Verbindung
 

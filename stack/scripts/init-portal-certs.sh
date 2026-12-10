@@ -27,10 +27,15 @@ else
     -keyout /portal-tls/key.pem -out /portal-tls/cert.pem -days 3650 \
     -subj "/CN=api-portal" \
     -addext "subjectAltName=DNS:api-portal,DNS:localhost,IP:127.0.0.1"
-  chmod 600 /portal-tls/key.pem
-  chmod 644 /portal-tls/cert.pem
   echo "portal TLS cert written"
 fi
+# The api-portal image runs as UID 10001 (non-root), but this init container
+# runs as root, so the generated key would be root-owned and unreadable by the
+# portal (EACCES on key.pem). Hand ownership to the portal's UID and keep the
+# key owner-only. Done outside the generation guard so re-runs self-heal.
+chown 10001 /portal-tls/key.pem
+chmod 600 /portal-tls/key.pem
+chmod 644 /portal-tls/cert.pem
 
 # --- 2. Outbound trust bundle (always refreshed) ----------------------------
 # The portal must trust the Keycloak token/JWKS endpoint and the platform-api

@@ -95,10 +95,19 @@ Das Skript:
 1. `docker compose up -d`
 2. Wartet auf die Health-Endpoints (Platform API, Portal, ACP).
 3. Führt `health.sh` aus (Statusübersicht aller Komponenten).
+4. Führt `bootstrap.sh` aus (idempotente Ersteinrichtung — siehe unten).
 
 Beim Start werden auch die **Zertifikate** eingerichtet:
 `keycloak-certgen`, `platform-api-certgen`, `gateway-certgen`, `gateway-aesgcm` und
 `portal-init` erzeugen Zertifikate + CA-Bundle in benannten Volumes.
+
+**Bootstrap (turnkey):** Ein frischer Stack hat keine Organisation und kein registriertes
+Gateway — die ACP würde «No organizations found» zeigen und der Gateway-Controller keine
+Verbindung aufbauen (401). `bootstrap.sh` schliesst diese Lücke automatisch: Es meldet sich
+als Admin an, legt die Organisation `default` an, registriert das Gateway `forge-gateway`
+und schreibt dessen Registrierungstoken in `secrets.env`. Die Nutzer→Organisations-Zuordnung
+heilt die Platform API selbst aus den Token-Claims (`sub` + `organization`). Das Skript ist
+idempotent und kann gefahrlos erneut laufen (`FORCE_TOKEN=1` erzwingt ein neues Gateway-Token).
 
 ## 6. Zugriff testen
 

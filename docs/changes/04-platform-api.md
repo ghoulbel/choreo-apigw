@@ -18,21 +18,28 @@ auf `latest`:
 image: ghcr.io/wso2/api-platform/platform-api@sha256:294164e304196fed03e95aff80c7464449a6ed74b15204bb658f60c4ff5f1d88
 ```
 
-### 2. Automatisches Schema-DDL
+### 2. Schema wird vorab bereitgestellt — *nicht* automatisch
 
-```toml
-[platform_api.database]
-driver = "postgres"
-host = "postgres"
-name = "platform_api"
-execute_schema_ddl = true
-```
+Die Platform API **legt das Postgres-Schema nicht selbst an.** Schema-DDL wird im Produkt
+nur für **SQLite** ausgeführt (lokale Demo-Deployments); für alle Server-Datenbanken muss
+das Schema **vom Betreiber vorab** bereitgestellt werden — automatisches DDL gegen eine
+externe Datenbank ist ein bewusstes Sicherheitsrisiko. Das im Compose gesetzte
+`APIP_CP_DATABASE_EXECUTE_SCHEMA_DDL=true` wird für Postgres daher **ignoriert**
+(Logzeile: `Skipping schema DDL execution — schema must be pre-provisioned`).
 
-Beim Start wird das Datenbankschema **automatisch** angelegt
-(`APIP_CP_DATABASE_EXECUTE_SCHEMA_DDL=true`). Für eine frische Installation ist deshalb
-keine manuelle Schema-Einspielung nötig. (Ein Schema-Dump aus einer bestehenden
-Installation wird nur zur **Wiederherstellung** einer defekten DB benötigt — siehe
-`operations.md`.)
+Das Repo provisioniert das Schema deshalb vollständig über das PostgreSQL-Init-Script
+`stack/db/02-init-platform-api.sql`: es legt die Datenbank `platform_api` an und spielt
+das kanonische Upstream-Schema ein
+(`platform-api/internal/database/schema.postgres.sql`, 48 Tabellen — u. a. `organizations`,
+`events`, `gateways`, `user_idp_references`). Das Script läuft beim **ersten** Start von
+Postgres (leeres Datenverzeichnis) über `docker-entrypoint-initdb.d` — analog zum
+Portal-Schema in `01-init-api-portal.sql`.
+
+> **Symptom bei fehlendem Schema:** `platform-api` startet nicht und fährt wieder herunter
+> (`Restarting`), mit `relation "organizations" does not exist` bzw.
+> `relation "events" does not exist` (SQLSTATE 42P01). Abhilfe:
+> `docker compose down -v` (das Postgres-Volumen löschen) und neu starten, damit das
+> Init-Script erneut läuft.
 
 ### 3. OIDC-Authentifizierung via Keycloak
 
@@ -84,12 +91,17 @@ Self-signed-Zertifikate werden akzeptiert (`insecure_skip_verify = true`).
 Folgende Daten werden **zur Laufzeit** erzeugt und sind **nicht** Teil des Repo:
 
 - **Organisation** `default` (Tabelle `organizations`).
+- **Gateway-Registrierung** + **Token** (`gateways`, `gateway_tokens`).
 - **Nutzer-Zuordnungen** (`user_idp_references`, `user_organization_mappings`) —
   verknüpfen Keycloak-`sub` mit der Organisation.
-- **Gateway-Registrierung** + **Token** (`gateways`, `gateway_tokens`).
 
-Diese werden über ACP/Platform-API angelegt oder (für die Demo) per Hand ins Spiel gebracht.
-Siehe `operations.md` für den Ablauf und für den Fall, dass die Datenbank zurückgesetzt wurde.
+Die ersten beiden legt **`stack/scripts/bootstrap.sh` automatisch und idempotent an**
+(wird von `start.sh` aufgerufen): Es meldet sich als Admin an, erzeugt die Organisation
+`default`, registriert das Gateway `forge-gateway` und schreibt dessen
+Registrierungstoken nach `secrets.env`. Die **Nutzer-Zuordnungen** müssen nicht per Hand
+angelegt werden — die Platform API «healt» sie beim ersten API-Aufruf automatisch aus den
+Token-Claims `sub` + `organization` (siehe Hinweis unten). Damit ist ein frischer Stack
+nach `start.sh` sofort turnkey nutzbar (ACP zeigt die Organisation, Gateway verbindet sich).
 
 > **Hinweis `sub`-Claim:** Damit die Platform API Nutzer stabil identifizieren kann, muss
 > das Access Token einen `sub`-Claim tragen. Dieser wird per Keycloak-Protocol-Mapper

@@ -19,4 +19,5 @@ for i in $(seq 1 60); do
 done
 
 ./scripts/health.sh
+./scripts/bootstrap.sh
 echo "Forge is up: ACP http://localhost:8085  |  Portal https://localhost:19543  |  Keycloak http://localhost:18080  |  Gateway https://localhost:8443"

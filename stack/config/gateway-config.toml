@@ -4,15 +4,13 @@
 
 [analytics]
 enabled = true
-enabled_publishers = ["moesif", "otel"]
-
-[analytics.publishers.moesif]
-  moesif_base_url = 'https://eu.api.moesif.net'
-  application_id = '{{ env "APIP_GW_ANALYTICS_PUBLISHERS_MOESIF_APPLICATION_ID" }}'
-  publish_interval = 1
-  batch_size = 1
-  timer_wakeup_seconds = 1
-  event_queue_size = 100
+# Self-hosted Forge: analytics flow to the local Loki via the otel publisher.
+# The upstream default "moesif" publisher is an external SaaS that would require
+# a paid Moesif application_id and phone home to eu.api.moesif.net, so it is
+# disabled here. (Its config block is removed entirely — the gateway interpolates
+# every {{ env }} token in this file at startup, so a dangling required token
+# would crash the controller/runtime even while the publisher is disabled.)
+enabled_publishers = ["otel"]
 
 [analytics.publishers.otel]
   # OTLP/HTTP JSON directly to Loki's native OTLP endpoint (no collector).

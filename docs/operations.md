@@ -8,6 +8,10 @@ von Zuständen, Fehlerbehebung und Wiederherstellung.
 Das Gateway verbindet sich mit der Platform API. Die Anbindung erfolgt einmalig nach
 der Installation:
 
+> **Turnkey:** Auf einem frischen Stack erledigt `bootstrap.sh` (von `start.sh` aufgerufen)
+> die Schritte 1–3 automatisch (Organisation `default` + Gateway-Registrierung + Token). Die
+> manuelle Anleitung unten dient nur der erneuten Registrierung oder der Fehlerbehebung.
+
 ### 1. Gateway in der ACP bereitstellen
 
 ACP öffnen (http://localhost:8085) → **„Connect an API gateway"** → Gateway
@@ -46,15 +50,18 @@ Erwartet: `Connection state changed … to=connected`.
 
 ## Zur Laufzeit erzeugte Zustände
 
-Folgende Daten werden **nicht** aus dem Repo initialisiert, sondern zur Laufzeit erzeugt
-(über ACP/Platform-API oder, für die Demo, per Hand):
+Folgende Daten werden **nicht** aus dem Repo initialisiert, sondern zur Laufzeit erzeugt.
+`stack/scripts/bootstrap.sh` (von `start.sh` aufgerufen) legt **Organisation** und
+**Gateway-Registrierung + Token** automatisch und idempotent an; die **Nutzer→Organisations-
+Zuordnung** heilt die Platform API aus den Token-Claims selbst. Die **Portal-Registrierung**
+wird separat eingerichtet (Shared-Key, → [`changes/04-platform-api.md`](changes/04-platform-api.md)):
 
-| Zustand | Wo | Tabelle |
-|---------|-----|---------|
-| Organisation `default` | Platform API | `organizations` |
-| Nutzer→Organisations-Zuordnung | Platform API | `user_idp_references`, `user_organization_mappings` |
-| Gateway-Registrierung + Token | Platform API | `gateways`, `gateway_tokens` |
-| Portal-Registrierung + Shared-Key | Platform API | `api_portals` |
+| Zustand | Wo | Tabelle | Angelegt durch |
+|---------|-----|---------|----------------|
+| Organisation `default` | Platform API | `organizations` | `bootstrap.sh` |
+| Nutzer→Organisations-Zuordnung | Platform API | `user_idp_references`, `user_organization_mappings` | Auto-Heal (Token-Claims) |
+| Gateway-Registrierung + Token | Platform API | `gateways`, `gateway_tokens` | `bootstrap.sh` |
+| Portal-Registrierung + Shared-Key | Platform API | `api_portals` | manuell / ACP |
 
 **Wichtig — `sub`-Claim:** Die Platform API identifiziert Nutzer am `sub`-Claim im
 **Access Token**. Dieser wird per Keycloak-Protocol-Mapper sichergestellt
@@ -139,14 +146,22 @@ docker compose up -d --force-recreate <dienst>
 
 ## Wiederherstellung (Database Recovery)
 
-Das Platform-API-Schema wird beim Start **automatisch** erzeugt
-(`execute_schema_ddl=true`). Für eine **frische** Installation ist keine manuelle
-Schema-Einspielung nötig.
+Das Platform-API-Schema wird beim Start **nicht** automatisch erzeugt — das Produkt führt
+Schema-DDL nur für SQLite aus. Für Postgres provisioniert das Repo das Schema über
+`stack/db/02-init-platform-api.sql`; das Script läuft beim **ersten** Start von Postgres
+(leeres Datenverzeichnis) und legt Datenbank **und** Schema an.
 
-Wenn eine **bestehende** Datenbank defekt ist (z. B. nach einem fehlgeschlagenen Update),
-kann ein Schema-Dump einer intakten Instanz eingespielt werden. Solche
-Wiederherstellungs-Artefakte sind **nicht** Teil des Repo (sie enthalten
-instanz-spezifische Daten).
+Fehlt das Schema (Symptom: `platform-api` im `Restarting`-Kreislauf mit
+`relation "organizations" does not exist`), genügt für eine **frische** Installation:
+
+```bash
+cd stack
+docker compose down -v        # Postgres-Volumen löschen
+docker compose up -d          # Init-Script läuft erneut und provisioniert das Schema
+```
+
+Instanz-spezifische Wiederherstellungs-Artefakte (z. B. Schema-Dumps einer intakten DB) sind
+**nicht** Teil des Repo.
 
 > **Empfehlung:** Für produktive Umgebungen regelmässige `pg_dump`-Backups der drei
 > Datenbanken (`platform_api`, `api_portal`, `keycloak`) einrichten.

@@ -50,6 +50,13 @@ und `forge-portal-ca`:
 Das Portal bindet `forge-portal-tls` und `forge-portal-ca` ein; die Platform API bindet
 `forge-portal-ca` ein.
 
+**Dateiberechtigungen:** Der `portal-init`-Container läuft als root, das Portal-Image aber
+als **UID 10001** (non-root). Das erzeugte `key.pem` wird deshalb per `chown` auf UID 10001
+gelegt (und bei Mode `600` belassen) — sonst startet das Portal nicht mit
+`EACCES: permission denied, open '/etc/api-portal/tls/key.pem'`. Das entspricht den übrigen
+Zertifikats-Init-Skripten (`init-gateway-certs.sh`, `init-platform-api-certs.sh`,
+`init-platform-api-jwt.sh`), die ebenfalls auf UID 10001 `chown`en.
+
 ### 3. OIDC-Konfiguration (Env)
 
 | Variable | Wert |

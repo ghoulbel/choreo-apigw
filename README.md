@@ -77,8 +77,11 @@ cd stack
 ```
 
 `setup.sh` generiert alle Zugangsdaten (PostgreSQL, Portal, Grafana, Admin, Keycloak)
-und den Portal-Shared-Key. `start.sh` startet den Stack und richtet Zertifikate +
-CA-Bundle zur Laufzeit ein (kein eingechecktes Zertifikat).
+und den Portal-Shared-Key. `start.sh` startet den Stack, richtet Zertifikate +
+CA-Bundle zur Laufzeit ein (kein eingechecktes Zertifikat) und führt abschliessend
+`bootstrap.sh` aus: die Organisation «default» und das Gateway «forge-gateway» werden
+automatisch registriert und der Gateway-Token in `secrets.env` geschrieben — der Stack
+ist damit ohne manuelle Schritte turnkey nutzbar.
 
 ### Zugriff
 
