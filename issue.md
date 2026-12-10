@@ -35,7 +35,25 @@ Status: 🔴 offen · 🟡 lokal umgangen · 🟢 upstream gefixt
 - **Symptom:** Der «Create portal»-Button führt ins Leere; ein frischer Stack kann im
   OSS-ACP kein Portal anlegen.
 - **Lokal umgangen:** Portal per API registrieren (`POST /api/v0.9/api-portals`),
-  automatisiert durch `scripts/bootstrap.sh`.
+  automatisiert durch `scripts/bootstrap.sh` (registriert `default-portal`).
+
+**Fix-Optionen:**
+
+- **A — Native In-ACP-Seite (Source-Change + Rebuild):** Im OSS-ACP gibt es **keinen**
+  Config-Schalter, Feature-Flag oder Plugin-Loader, um eine Seite nachzurüsten — die
+  Create-Portal-UI liefert allein das proprietäre Cloud-Plugin (via `hostPort.tsx`), das
+  im OSS-Build nicht enthalten ist. Eine echte In-ACP-Seite erfordert daher einen
+  **Quellcode-Patch + Rebuild** von `forge-acp`: `createApiPortal`-Endpoint
+  (`POST /api-portals`) + `useCreateApiPortal`-Hook + `ManagedApiPortalsPage.tsx`
+  (Liste + Registrier-Formular) + Registrierung der Route `:orgHandle/managed-api-portals`
+  in `AppRoutes.tsx`. Der Patch liegt versioniert in `patches/` (dieses Repo) und wird beim
+  Build angewandt; ein **PR an `wso2/api-platform` ist optional**, kein Muss.
+- **B — Zero-Code (aktuell):** Registrierung per API/`bootstrap.sh` — voll funktional,
+  nur ohne In-ACP-Seite. Weitere Portale: `POST /api/v0.9/api-portals`.
+- **C — Externes Hilfsmittel:** kleines Skript/Standalone-Seite, das die Platform-API
+  aufruft (kein ACP-Source-Change). Das reine Ausblenden des toten Buttons braucht dagegen
+  selbst einen Ein-Zeilen-Source-Tweak (der Button ist nicht feature-gated).
+
 - **Vorschlag upstream:** Im OSS-Build entweder die Route registrieren (einfache
   Portal-Registrierung) oder den Button ausblenden, wenn die Extension fehlt.
 
