@@ -107,6 +107,36 @@ admin = { username = "...", password_hash = "..." }
 Der Bcrypt-Hash kommt aus `secrets.env`
 (`APIP_GW_CONTROLLER_AUTH_BASIC_ADMIN_PASSWORD_HASH`), erzeugt von `setup.sh`.
 
+### 6. Mehrere Umgebungen — gw-dev / gw-ref / gw-prod
+
+Für den gestaffelten Rollout (Dev → Ref → Prod) laufen **drei** Gateway-Paare
+(Controller + Runtime) parallel, jedes mit eigener Identität, eigenem Token und eigenem
+Daten-Volume:
+
+| Umgebung | Services | HTTPS (Host) | `properties.environment` |
+|----------|----------|--------------|--------------------------|
+| Dev | `gateway-controller` / `gateway-runtime` | `8443` | `development` |
+| Ref | `gateway-controller-ref` / `gateway-runtime-ref` | `8444` | `reference` |
+| Prod | `gateway-controller-prod` / `gateway-runtime-prod` | `8445` | `production` |
+
+Die Zertifikate (Listener, Public-Certs, AES-GCM) sind **gemeinsam** genutzt; jede
+Umgebung hat nur ihr eigenes `forge-gateway-data*`-Volume. Die Controller-Identität kommt
+aus Env-Overrides (`APIP_GW_CONTROLLER_SERVER_GATEWAY_ID`, `…_GATEWAY_NAME`,
+`…_CONTROLPLANE_TOKEN = ${GW_DEV_TOKEN:-}` / `${GW_REF_TOKEN:-}` / `${GW_PROD_TOKEN:-}`),
+die `setup-envs.sh` in die `.env` schreibt.
+
+`stack/scripts/setup-envs.sh` registriert die drei Gateways idempotent bei der Platform API
+(`POST /api/v0.9/gateways` mit `properties.environment`), erzeugt je ein Registrierungs-Token
+(`POST …/gateways/<id>/tokens`) und schreibt `GW_DEV_TOKEN`/`GW_REF_TOKEN`/`GW_PROD_TOKEN`
+in die `.env`. Die Platform-API-Egress-Allowlist
+(`config/platform-api-config.toml` → `gateway_relay.egress.allow_hosts`) enthält alle drei
+In-Netz-Runtime-URLs (`https://gateway-runtime{, -ref,-prod}:8443`).
+
+**Rollout-Ablauf (manuell, ohne Code):** API auf der ACP-**Deploy**-Seite zuerst auf
+`gw-dev` deployen, testen, dann auf `gw-ref` und schliesslich auf `gw-prod` deployen.
+Automatische «Promotion» ist eine Choreo-Cloud-Pipeline-Funktion und im OSS-ACP nicht
+enthalten (→ `issue.md`).
+
 ## Eigene Policies
 
 Die drei eigenen SOAP-Policies (`soap-to-xml`, `xml-to-soap`, `transform-payload-case`)

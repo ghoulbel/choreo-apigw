@@ -20,4 +20,5 @@ done
 
 ./scripts/health.sh
 ./scripts/bootstrap.sh
+./scripts/setup-envs.sh
 echo "Forge is up: ACP http://localhost:8085  |  Portal https://localhost:19543  |  Keycloak http://localhost:18080  |  Gateway https://localhost:8443"

@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Forge — one-time bootstrap: makes a fresh stack turnkey.
 #
-# A fresh stack has no organization and no registered gateway, so the ACP shows
-# "No organizations found" and the gateway-controller cannot connect (401).
-# This script closes that gap with the platform-api's own API:
+# A fresh stack has no organization and no API portal, so the ACP shows
+# "No organizations found" and "no portal connected". This script closes those
+# gaps with the platform-api's own API:
 #
 #   1. Creates the "default" organization (idempotent).
-#   2. Registers the "forge-gateway" and mints a registration token (idempotent).
-#   3. Writes the token into secrets.env and recreates the gateway-controller.
-#   4. Registers the "default-portal" API portal (idempotent).
+#   2. Registers the "default-portal" API portal (idempotent).
+#
+# The three environment gateways (gw-dev / gw-ref / gw-prod) and their tokens are
+# registered separately by scripts/setup-envs.sh, which start.sh runs right after
+# this script.
 #
 # User -> organization mappings and user_idp_references rows are NOT created here:
 # the platform-api auto-heals them from each token's `sub` + `organization` claims
@@ -65,39 +67,12 @@ else
     || log "  (org creation returned an unexpected response — check platform-api logs)"
 fi
 
-# --- 2. gateway registration + token -----------------------------------------
-log "Checking gateway 'forge-gateway'…"
-if api GET /api/v0.9/gateways/forge-gateway | grep -q '"id"'; then
-  log "Gateway 'forge-gateway' already registered."
-  NEED_TOKEN="${FORCE_TOKEN:-0}"
-else
-  log "Registering gateway 'forge-gateway'…"
-  api POST /api/v0.9/gateways '{"id":"forge-gateway","displayName":"Forge Gateway","description":"Self-hosted Forge gateway","endpoints":["https://gateway-runtime:8443"],"functionalityType":"regular"}' >/dev/null 2>&1 || true
-  NEED_TOKEN=1
-fi
-
-if [ "$NEED_TOKEN" = "1" ]; then
-  log "Minting gateway registration token…"
-  NEW_TOKEN=$(api POST /api/v0.9/gateways/forge-gateway/tokens '{}' \
-    | python3 -c 'import sys,json; print(json.load(sys.stdin).get("token",""))')
-  if [ -z "$NEW_TOKEN" ]; then
-    log "ERROR: could not mint a gateway token."
-    exit 1
-  fi
-  log "Writing token to secrets.env (APIP_GW_CONTROLLER_CONTROLPLANE_TOKEN)…"
-  if grep -q '^APIP_GW_CONTROLLER_CONTROLPLANE_TOKEN=' secrets.env 2>/dev/null; then
-    # portable in-place replace
-    tmp=$(mktemp); sed "s|^APIP_GW_CONTROLLER_CONTROLPLANE_TOKEN=.*|APIP_GW_CONTROLLER_CONTROLPLANE_TOKEN=${NEW_TOKEN}|" secrets.env > "$tmp" && mv "$tmp" secrets.env
-  else
-    printf 'APIP_GW_CONTROLLER_CONTROLPLANE_TOKEN=%s\n' "$NEW_TOKEN" >> secrets.env
-  fi
-  chmod 600 secrets.env
-  log "Recreating gateway-controller to pick up the token…"
-  docker compose up -d gateway-controller >/dev/null 2>&1 || docker compose restart gateway-controller >/dev/null 2>&1 || true
-  log "Done. The gateway-controller should connect within a few seconds."
-else
-  log "Gateway token already configured — nothing to do. (Use FORCE_TOKEN=1 to re-mint.)"
-fi
+# --- 2. gateways -------------------------------------------------------------
+# Registration of the three environment gateways (gw-dev / gw-ref / gw-prod) and
+# their per-gateway tokens lives in scripts/setup-envs.sh — start.sh runs it right
+# after this script. Keeping gateways there lets the multi-environment layout
+# (development / reference / production) stay in one place.
+log "Gateway registration is handled by scripts/setup-envs.sh."
 
 # --- 3. API portal registration ---------------------------------------------
 # The ACP's own «Create portal» page is a cloud-plugin-only route that 404s in

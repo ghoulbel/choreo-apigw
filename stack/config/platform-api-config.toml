@@ -75,4 +75,4 @@ insecure_skip_verify = true
 tls_skip_verify = true
 
 [platform_api.gateway_relay.egress]
-allow_hosts = '{{ env "APIP_CP_GATEWAY_RELAY_EGRESS_ALLOW_HOSTS" "https://gateway-runtime:8443,https://localhost:8443" }}'
+allow_hosts = '{{ env "APIP_CP_GATEWAY_RELAY_EGRESS_ALLOW_HOSTS" "https://gateway-runtime:8443,https://gateway-runtime-ref:8443,https://gateway-runtime-prod:8443,https://localhost:8443" }}'
