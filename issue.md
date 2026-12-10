@@ -65,6 +65,26 @@ Status: 🔴 offen · 🟡 lokal umgangen · 🟢 upstream gefixt
 - **Vorschlag upstream:** Init-Script um das Schema ergänzen oder die Postgres-Provisionierung
   dokumentieren/automatisieren.
 
+## 5. ACP: keine «Create organization»-UI (nur API) — 🔴
+
+- **Datei/Quelle:** `portals/api-control-plane/src` — kein Treffer für
+  `create.?organization`. Es gibt im OSS-ACP **keine** Oberfläche zum Anlegen einer
+  Organisation. Anlegen ist nur per API möglich:
+  `POST /api/v0.9/organizations { displayName, region }` (der Aufrufer wird automatisch
+  als Mitglied eingetragen).
+- **Problem:** Der Org-Switcher listet Organisationen nur; in Choreo-Cloud kann man
+  Organisationen direkt in der UI anlegen — im OSS-ACP fehlt diese Aktion komplett.
+- **Symptom:** Nutzer können im ACP keine zweite Organisation erstellen.
+- **Lokal umgangen:** Organisation per API anlegen (`POST /api/v0.9/organizations`),
+  automatisiert durch `scripts/bootstrap.sh` für `default`; weitere Orgs manuell per API.
+- **Zusatz-Hürde (Multi-Org):** Der `organization`-Claim ist im `acp-console`-Client fest
+  auf `default` verdrahtet (`oidc-hardcoded-claim-mapper`); der ACP wechselt Orgs über
+  Token-Exchange. Eine zweite Org erfordert daher zusätzliche Prüfung/Anpassung des
+  Claim-/Token-Exchange-Flows.
+- **Vorschlag upstream:** «Create organization»-Dialog im ACP (POST + Org-Liste
+  invalidieren); den Org-Claim dynamisch statt hardcoded setzen, damit Multi-Org nativ
+  funktioniert.
+
 ---
 
 ## Optional — nicht aktiv umgesetzt: Environment-Promotion (Option B/C)
