@@ -132,6 +132,14 @@ in die `.env`. Die Platform-API-Egress-Allowlist
 (`config/platform-api-config.toml` → `gateway_relay.egress.allow_hosts`) enthält alle drei
 In-Netz-Runtime-URLs (`https://gateway-runtime{, -ref,-prod}:8443`).
 
+> **Wichtig — `properties.gatewayMode`:** Das ACP leitet «self-hosted» vs. «cloud gateway»
+> **ausschliesslich** aus dem freiform-Property `properties.gatewayMode` ab
+> (`ACP gatewayDisplay.ts`: fehlt/unbekannt ⇒ `managed` ⇒ Chip «cloud gateway»). Die
+> Registrierung setzt deshalb `"gatewayMode":"self-hosted"` (plus `"version":"1.0"`) — sonst
+> zeigt die Gateway-Liste fälschlich «cloud gw». `setup-envs.sh` ergänzt das Tag auch bei
+> **bereits registrierten** Gateways idempotent per `GET`→merge→`PUT /api/v0.9/gateways/<id>`
+> (Deployments bleiben dabei unberührt).
+
 **Rollout-Ablauf (manuell, ohne Code):** API auf der ACP-**Deploy**-Seite zuerst auf
 `gw-dev` deployen, testen, dann auf `gw-ref` und schliesslich auf `gw-prod` deployen.
 Automatische «Promotion» ist eine Choreo-Cloud-Pipeline-Funktion und im OSS-ACP nicht

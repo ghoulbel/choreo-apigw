@@ -74,15 +74,36 @@ set_env_var() { # set_env_var NAME VALUE  -> replaces or appends the line in .en
 }
 
 # --- per-environment setup ----------------------------------------------------
+# The ACP decides whether a gateway is shown as «self-hosted» or «cloud» purely
+# from the free-form properties tag `gatewayMode` (gatewayDisplay.ts: absent or
+# unrecognised ⇒ 'managed'/cloud). So every gateway we register must carry
+# `properties.gatewayMode = "self-hosted"` — otherwise the listing says "cloud
+# gateway" even though it runs locally.
 ensure_gateway() { # ensure_gateway ID DISPLAY_NAME ENVIRONMENT ENDPOINT
   local id="$1" name="$2" envv="$3" ep="$4"
   if api GET "/api/v0.9/gateways/${id}" | grep -q "\"id\":\"${id}\""; then
-    log "  gateway '${id}' already registered — skipping."
+    log "  gateway '${id}' already registered — ensuring self-hosted tag."
   else
     log "  registering gateway '${id}' (${envv})…"
     api POST /api/v0.9/gateways \
-      "{\"id\":\"${id}\",\"displayName\":\"${name}\",\"description\":\"Forge ${envv} gateway\",\"endpoints\":[\"${ep}\"],\"functionalityType\":\"regular\",\"properties\":{\"environment\":\"${envv}\"}}" \
+      "{\"id\":\"${id}\",\"displayName\":\"${name}\",\"description\":\"Forge ${envv} gateway\",\"endpoints\":[\"${ep}\"],\"functionalityType\":\"regular\",\"version\":\"1.0\",\"properties\":{\"environment\":\"${envv}\",\"gatewayMode\":\"self-hosted\"}}" \
       >/dev/null 2>&1 || true
+  fi
+  # Idempotently force properties.gatewayMode on already-registered gateways,
+  # preserving the rest of the properties bag (and all deployments) via GET→PUT.
+  local merged
+  merged="$(api GET "/api/v0.9/gateways/${id}" | python3 -c '
+import sys, json
+g = json.load(sys.stdin)
+p = dict(g.get("properties") or {})
+p["gatewayMode"] = "self-hosted"
+p.setdefault("environment", sys.argv[1])
+g["properties"] = p
+print(json.dumps(g))
+' "$envv")"
+  if [ -n "$merged" ]; then
+    api PUT "/api/v0.9/gateways/${id}" "$merged" >/dev/null 2>&1 \
+      || log "  (could not update gateway '${id}' properties — check platform-api logs)"
   fi
 }
 
