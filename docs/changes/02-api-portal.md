@@ -89,6 +89,25 @@ Der absenderseitige Principal trägt die Rolle `platform-api-system`.
   Sie gewährt der Rolle `platform-api-system` das `dp_admin`-Äquivalent
   (`[api_portal.auth.authorization]`-Sektion, **nicht** `[api_portal.authorization]`).
 
+### 6. Portal-Registrierung — «Create portal» ist Cloud-only
+
+Der Button **«Create portal»** in der ACP navigiert auf
+`/organizations/<org>/managed-api-portals` (`src/routes/paths.ts:256`). Diese Route gehört
+zum **Cloud-Plugin** und ist im self-hosted ACP-Build **nicht registriert**
+(`src/routes/AppRoutes.tsx` kennt weder `managedApiPortals` noch `organizationPortals`).
+Ergebnis: **«page not found»** — und ein frischer Stack kann über die UI **kein** Portal
+anlegen («no portal is connected»).
+
+Der self-hosted Weg ist die Platform-API selbst: `POST /api/v0.9/api-portals` mit
+`{handle, name, url, sharedKey}`. `bootstrap.sh` erledigt das seit diesem Fix
+**automatisch und idempotent** (Schritt 4): Es registriert `default-portal` unter
+`https://api-portal:9543` mit dem rohen `FORGE_PORTAL_SHARED_KEY`. Damit zeigt die
+ACP-Übersicht das Portal als verbunden, und Publish/Push funktioniert.
+
+> Der `sharedKey` im Request muss dem Rohwert entsprechen, dessen SHA-256 das Portal als
+> `APIP_AP_INTERNAL_AUTH_HASH` speichert (siehe §4). Beim Anlegen wird er verschlüsselt
+> abgelegt und nie zurückgegeben.
+
 ## Build ausführen
 
 ```bash

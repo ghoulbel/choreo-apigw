@@ -8,6 +8,7 @@
 #   1. Creates the "default" organization (idempotent).
 #   2. Registers the "forge-gateway" and mints a registration token (idempotent).
 #   3. Writes the token into secrets.env and recreates the gateway-controller.
+#   4. Registers the "default-portal" API portal (idempotent).
 #
 # User -> organization mappings and user_idp_references rows are NOT created here:
 # the platform-api auto-heals them from each token's `sub` + `organization` claims
@@ -96,6 +97,26 @@ if [ "$NEED_TOKEN" = "1" ]; then
   log "Done. The gateway-controller should connect within a few seconds."
 else
   log "Gateway token already configured — nothing to do. (Use FORCE_TOKEN=1 to re-mint.)"
+fi
+
+# --- 3. API portal registration ---------------------------------------------
+# The ACP's own «Create portal» page is a cloud-plugin-only route that 404s in
+# the self-hosted build, so a fresh stack can never register a portal from the
+# UI. Register it here via the platform-api API instead (idempotent). The
+# sharedKey must be the raw key whose sha256 the portal already stores as
+# APIP_AP_INTERNAL_AUTH_HASH — setup.sh generates FORGE_PORTAL_SHARED_KEY for
+# exactly this. The URL is the in-cluster address the platform-api pushes to.
+log "Checking API portal 'default-portal'…"
+PORTAL_SHARED_KEY=$(grep -hE '^FORGE_PORTAL_SHARED_KEY=' .env secrets.env 2>/dev/null | head -1 | cut -d= -f2-)
+if [ -z "${PORTAL_SHARED_KEY:-}" ]; then
+  log "WARN: FORGE_PORTAL_SHARED_KEY not found in .env/secrets.env — skipping portal registration."
+elif api GET /api/v0.9/api-portals/default-portal | grep -q '"id":"default-portal"'; then
+  log "API portal 'default-portal' already registered — skipping."
+else
+  log "Registering API portal 'default-portal'…"
+  api POST /api/v0.9/api-portals "{\"handle\":\"default-portal\",\"name\":\"Default Portal\",\"url\":\"https://api-portal:9543\",\"sharedKey\":\"${PORTAL_SHARED_KEY}\"}" \
+    | python3 -c 'import sys,json; d=json.load(sys.stdin); print("  -> portal:", d.get("id") or d)' 2>/dev/null \
+    || log "  (portal registration returned an unexpected response — check platform-api logs)"
 fi
 
 log "Bootstrap complete."
